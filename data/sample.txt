@@ -1,0 +1,7 @@
+Это небольшой русский текст для проверки программы.
+Программа считает слова, слова и еще раз слова.
+Но предлоги и союзы не должны попадать в результат.
+
+This is a small English text for testing the program.
+The program counts words, words, and more words.
+Stop words should not appear in the final result.

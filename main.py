@@ -1,0 +1,262 @@
+"""Консольный запуск анализатора частоты слов."""
+
+import argparse
+import sys
+from pathlib import Path
+
+from analyzers import count_words_nltk, count_words_regex, count_words_spacy
+from benchmark import run_benchmark
+from stopwords import add_custom_stopwords, get_stopwords
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+DATA_DIR = PROJECT_DIR / "data"
+DEFAULT_FILE_PATH = PROJECT_DIR / "data" / "RussianText.txt"
+METHODS = {
+    "1": "regex",
+    "2": "nltk",
+    "3": "spacy",
+}
+LANGUAGES = {
+    "1": "ru",
+    "2": "en",
+    "3": "both",
+}
+
+
+def print_top_words(counter, top_n):
+    """Вывести top-N слов простой таблицей."""
+    print(f"{'место':>5} | {'слово':<20} | {'количество':>10}")
+    print("-" * 42)
+
+    for place, (word, count) in enumerate(counter.most_common(top_n), start=1):
+        print(f"{place:>5} | {word:<20} | {count:>10}")
+
+
+def analyze_file(file_path, method, top_n, lang):
+    """Запустить один выбранный метод анализа."""
+    stopwords = get_stopwords(lang)
+
+    if method == "regex":
+        counter = count_words_regex(file_path, stopwords)
+    elif method == "nltk":
+        counter = count_words_nltk(file_path, stopwords)
+    elif method == "spacy":
+        counter = count_words_spacy(file_path, stopwords, lang)
+    else:
+        raise ValueError("Неподдерживаемый метод. Используйте regex, nltk или spacy.")
+
+    print_top_words(counter, top_n)
+
+
+def _print_menu(settings):
+    """Вывести главное меню интерактивной программы."""
+    print("\n=== Анализатор частоты слов ===")
+    print(f"Файл: {settings['file_path']}")
+    print(f"Язык стоп-слов: {settings['lang']}")
+    print(f"Количество слов в top: {settings['top_n']}")
+    print("\n1. Протестировать все способы")
+    print("2. Выбрать и запустить один способ")
+    print("3. Добавить русские стоп-слова")
+    print("4. Добавить английские стоп-слова")
+    print("5. Изменить файл")
+    print("6. Изменить язык стоп-слов")
+    print("7. Изменить количество слов в top")
+    print("0. Выход")
+
+
+def _ask_choice(prompt, allowed_values):
+    """Запросить пункт меню из списка разрешенных значений."""
+    while True:
+        choice = input(prompt).strip()
+
+        if choice in allowed_values:
+            return choice
+
+        print("Такого пункта нет. Попробуйте еще раз.")
+
+
+def _ask_positive_int(prompt, default_value):
+    """Запросить положительное целое число."""
+    while True:
+        value = input(prompt).strip()
+
+        if not value:
+            return default_value
+
+        try:
+            number = int(value)
+        except ValueError:
+            print("Введите целое число.")
+            continue
+
+        if number > 0:
+            return number
+
+        print("Число должно быть больше нуля.")
+
+
+def _resolve_data_file(file_name):
+    """Получить путь к файлу из data по имени с расширением или без него."""
+    file_name = file_name.strip().strip('"')
+
+    if not file_name:
+        return None
+
+    path = Path(file_name)
+
+    if path.parent != Path("."):
+        return str(path)
+
+    if path.suffix:
+        return str(DATA_DIR / path.name)
+
+    return str(DATA_DIR / f"{path.name}.txt")
+
+
+def _ask_file_path(current_path):
+    """Запросить имя файла из папки data или полный путь к файлу."""
+    value = input(f"Название файла из папки data [{Path(current_path).name}]: ").strip()
+
+    if not value:
+        return current_path
+
+    return _resolve_data_file(value)
+
+
+def _ask_language(current_lang):
+    """Запросить язык стоп-слов."""
+    print("\n1. ru")
+    print("2. en")
+    print("3. both")
+    choice = _ask_choice(f"Выберите язык [{current_lang}]: ", {"", *LANGUAGES})
+
+    if not choice:
+        return current_lang
+
+    return LANGUAGES[choice]
+
+
+def _ask_method():
+    """Запросить метод анализа."""
+    print("\n1. regex")
+    print("2. nltk")
+    print("3. spacy")
+    choice = _ask_choice("Выберите способ: ", set(METHODS))
+    return METHODS[choice]
+
+
+def _add_stopwords_interactive(lang):
+    """Добавить пользовательские стоп-слова через консоль."""
+    title = "русские" if lang == "ru" else "английские"
+    value = input(f"Введите {title} стоп-слова через пробел или запятую: ").strip()
+    words = value.replace(",", " ").split()
+    added_words = add_custom_stopwords(lang, words)
+
+    if added_words:
+        print("Добавлены стоп-слова: " + ", ".join(added_words))
+    else:
+        print("Новых стоп-слов не добавлено.")
+
+
+def run_interactive_menu():
+    """Запустить полноценное интерактивное меню программы."""
+    settings = {
+        "file_path": str(DEFAULT_FILE_PATH),
+        "lang": "both",
+        "top_n": 20,
+    }
+
+    while True:
+        _print_menu(settings)
+        choice = _ask_choice("\nВыберите действие: ", set("01234567"))
+
+        try:
+            if choice == "1":
+                run_benchmark(settings["file_path"], settings["top_n"], settings["lang"])
+            elif choice == "2":
+                method = _ask_method()
+                analyze_file(settings["file_path"], method, settings["top_n"], settings["lang"])
+            elif choice == "3":
+                _add_stopwords_interactive("ru")
+            elif choice == "4":
+                _add_stopwords_interactive("en")
+            elif choice == "5":
+                settings["file_path"] = _ask_file_path(settings["file_path"])
+            elif choice == "6":
+                settings["lang"] = _ask_language(settings["lang"])
+            elif choice == "7":
+                settings["top_n"] = _ask_positive_int(
+                    f"Сколько слов выводить [{settings['top_n']}]: ",
+                    settings["top_n"],
+                )
+            elif choice == "0":
+                print("Работа завершена.")
+                return 0
+        except (FileNotFoundError, UnicodeError, OSError, ValueError, RuntimeError) as error:
+            print(f"Ошибка: {error}")
+
+
+def build_parser():
+    """Создать argparse-парсер для команд analyze и benchmark."""
+    parser = argparse.ArgumentParser(description="Анализатор частоты слов в текстовом файле")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    analyze_parser = subparsers.add_parser("analyze", help="запустить один метод анализа")
+    analyze_parser.add_argument("file_path", help="путь к текстовому файлу")
+    analyze_parser.add_argument(
+        "--method",
+        required=True,
+        choices=["regex", "nltk", "spacy"],
+        help="метод подсчета слов",
+    )
+    analyze_parser.add_argument("--top", type=int, default=20, help="сколько частых слов вывести")
+    analyze_parser.add_argument(
+        "--lang",
+        default="both",
+        choices=["ru", "en", "both"],
+        help="язык стоп-слов",
+    )
+
+    benchmark_parser = subparsers.add_parser("benchmark", help="сравнить все методы")
+    benchmark_parser.add_argument("file_path", help="путь к текстовому файлу")
+    benchmark_parser.add_argument("--top", type=int, default=20, help="сколько частых слов вывести")
+    benchmark_parser.add_argument(
+        "--lang",
+        default="both",
+        choices=["ru", "en", "both"],
+        help="язык стоп-слов",
+    )
+
+    return parser
+
+
+def main():
+    """Точка входа в программу."""
+    if len(sys.argv) == 1:
+        return run_interactive_menu()
+
+    parser = build_parser()
+    args = parser.parse_args()
+
+    if args.top <= 0:
+        print("Ошибка: --top должен быть положительным числом.")
+        return 1
+
+    try:
+        if args.command == "analyze":
+            analyze_file(args.file_path, args.method, args.top, args.lang)
+        elif args.command == "benchmark":
+            run_benchmark(args.file_path, args.top, args.lang)
+        else:
+            parser.print_help()
+            return 1
+    except (FileNotFoundError, UnicodeError, OSError, ValueError, RuntimeError) as error:
+        print(f"Ошибка: {error}")
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
