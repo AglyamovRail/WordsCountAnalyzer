@@ -1,5 +1,3 @@
-"""Консольный запуск анализатора частоты слов."""
-
 import argparse
 import sys
 from pathlib import Path
@@ -25,7 +23,6 @@ LANGUAGES = {
 
 
 def print_top_words(counter, top_n):
-    """Вывести top-N слов простой таблицей."""
     print(f"{'место':>5} | {'слово':<20} | {'количество':>10}")
     print("-" * 42)
 
@@ -33,16 +30,15 @@ def print_top_words(counter, top_n):
         print(f"{place:>5} | {word:<20} | {count:>10}")
 
 
-def analyze_file(file_path, method, top_n, lang):
-    """Запустить один выбранный метод анализа."""
+def analyze_file(file_path, method, top_n, lang, use_morphology=False):
     stopwords = get_stopwords(lang)
 
     if method == "regex":
-        counter = count_words_regex(file_path, stopwords)
+        counter = count_words_regex(file_path, stopwords, use_morphology)
     elif method == "nltk":
-        counter = count_words_nltk(file_path, stopwords)
+        counter = count_words_nltk(file_path, stopwords, use_morphology)
     elif method == "spacy":
-        counter = count_words_spacy(file_path, stopwords, lang)
+        counter = count_words_spacy(file_path, stopwords, lang, use_morphology)
     else:
         raise ValueError("Неподдерживаемый метод. Используйте regex, nltk или spacy.")
 
@@ -50,11 +46,11 @@ def analyze_file(file_path, method, top_n, lang):
 
 
 def _print_menu(settings):
-    """Вывести главное меню интерактивной программы."""
     print("\n=== Анализатор частоты слов ===")
     print(f"Файл: {settings['file_path']}")
     print(f"Язык стоп-слов: {settings['lang']}")
     print(f"Количество слов в top: {settings['top_n']}")
+    print(f"Морфологический анализ: {'включен' if settings['use_morphology'] else 'выключен'}")
     print("\n1. Протестировать все способы")
     print("2. Выбрать и запустить один способ")
     print("3. Добавить русские стоп-слова")
@@ -62,11 +58,11 @@ def _print_menu(settings):
     print("5. Изменить файл")
     print("6. Изменить язык стоп-слов")
     print("7. Изменить количество слов в top")
+    print("8. Включить/выключить морфологический анализ")
     print("0. Выход")
 
 
 def _ask_choice(prompt, allowed_values):
-    """Запросить пункт меню из списка разрешенных значений."""
     while True:
         choice = input(prompt).strip()
 
@@ -77,7 +73,6 @@ def _ask_choice(prompt, allowed_values):
 
 
 def _ask_positive_int(prompt, default_value):
-    """Запросить положительное целое число."""
     while True:
         value = input(prompt).strip()
 
@@ -97,7 +92,6 @@ def _ask_positive_int(prompt, default_value):
 
 
 def _resolve_data_file(file_name):
-    """Получить путь к файлу из data по имени с расширением или без него."""
     file_name = file_name.strip().strip('"')
 
     if not file_name:
@@ -115,7 +109,6 @@ def _resolve_data_file(file_name):
 
 
 def _ask_file_path(current_path):
-    """Запросить имя файла из папки data или полный путь к файлу."""
     value = input(f"Название файла из папки data [{Path(current_path).name}]: ").strip()
 
     if not value:
@@ -125,7 +118,6 @@ def _ask_file_path(current_path):
 
 
 def _ask_language(current_lang):
-    """Запросить язык стоп-слов."""
     print("\n1. ru")
     print("2. en")
     print("3. both")
@@ -138,7 +130,6 @@ def _ask_language(current_lang):
 
 
 def _ask_method():
-    """Запросить метод анализа."""
     print("\n1. regex")
     print("2. nltk")
     print("3. spacy")
@@ -147,7 +138,6 @@ def _ask_method():
 
 
 def _add_stopwords_interactive(lang):
-    """Добавить пользовательские стоп-слова через консоль."""
     title = "русские" if lang == "ru" else "английские"
     value = input(f"Введите {title} стоп-слова через пробел или запятую: ").strip()
     words = value.replace(",", " ").split()
@@ -160,23 +150,34 @@ def _add_stopwords_interactive(lang):
 
 
 def run_interactive_menu():
-    """Запустить полноценное интерактивное меню программы."""
     settings = {
         "file_path": str(DEFAULT_FILE_PATH),
         "lang": "both",
         "top_n": 20,
+        "use_morphology": False,
     }
 
     while True:
         _print_menu(settings)
-        choice = _ask_choice("\nВыберите действие: ", set("01234567"))
+        choice = _ask_choice("\nВыберите действие: ", set("012345678"))
 
         try:
             if choice == "1":
-                run_benchmark(settings["file_path"], settings["top_n"], settings["lang"])
+                run_benchmark(
+                    settings["file_path"],
+                    settings["top_n"],
+                    settings["lang"],
+                    settings["use_morphology"],
+                )
             elif choice == "2":
                 method = _ask_method()
-                analyze_file(settings["file_path"], method, settings["top_n"], settings["lang"])
+                analyze_file(
+                    settings["file_path"],
+                    method,
+                    settings["top_n"],
+                    settings["lang"],
+                    settings["use_morphology"],
+                )
             elif choice == "3":
                 _add_stopwords_interactive("ru")
             elif choice == "4":
@@ -190,6 +191,8 @@ def run_interactive_menu():
                     f"Сколько слов выводить [{settings['top_n']}]: ",
                     settings["top_n"],
                 )
+            elif choice == "8":
+                settings["use_morphology"] = not settings["use_morphology"]
             elif choice == "0":
                 print("Работа завершена.")
                 return 0
@@ -198,7 +201,6 @@ def run_interactive_menu():
 
 
 def build_parser():
-    """Создать argparse-парсер для команд analyze и benchmark."""
     parser = argparse.ArgumentParser(description="Анализатор частоты слов в текстовом файле")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -217,6 +219,11 @@ def build_parser():
         choices=["ru", "en", "both"],
         help="язык стоп-слов",
     )
+    analyze_parser.add_argument(
+        "--morphology",
+        action="store_true",
+        help="включить морфологический анализ русских слов",
+    )
 
     benchmark_parser = subparsers.add_parser("benchmark", help="сравнить все методы")
     benchmark_parser.add_argument("file_path", help="путь к текстовому файлу")
@@ -227,12 +234,16 @@ def build_parser():
         choices=["ru", "en", "both"],
         help="язык стоп-слов",
     )
+    benchmark_parser.add_argument(
+        "--morphology",
+        action="store_true",
+        help="включить морфологический анализ русских слов",
+    )
 
     return parser
 
 
 def main():
-    """Точка входа в программу."""
     if len(sys.argv) == 1:
         return run_interactive_menu()
 
@@ -245,9 +256,9 @@ def main():
 
     try:
         if args.command == "analyze":
-            analyze_file(args.file_path, args.method, args.top, args.lang)
+            analyze_file(args.file_path, args.method, args.top, args.lang, args.morphology)
         elif args.command == "benchmark":
-            run_benchmark(args.file_path, args.top, args.lang)
+            run_benchmark(args.file_path, args.top, args.lang, args.morphology)
         else:
             parser.print_help()
             return 1

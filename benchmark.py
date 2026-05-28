@@ -1,5 +1,3 @@
-"""Запуск benchmark для всех методов подсчета."""
-
 import csv
 import time
 from pathlib import Path
@@ -12,12 +10,10 @@ PROJECT_DIR = Path(__file__).resolve().parent
 
 
 def _format_top_words(counter, top_n):
-    """Сделать top-N удобным для вывода в таблицу и CSV."""
     return ", ".join(f"{word}({count})" for word, count in counter.most_common(top_n))
 
 
 def _print_table(rows, top_n):
-    """Вывести простую таблицу benchmark."""
     header = (
         f"{'метод':<8} | {'время':>10} | {'всего слов':>11} | "
         f"{'уникальных':>10} | top-{top_n}"
@@ -36,7 +32,6 @@ def _print_table(rows, top_n):
 
 
 def _save_csv(rows):
-    """Сохранить результат benchmark в results/benchmark.csv."""
     results_dir = PROJECT_DIR / "results"
     results_dir.mkdir(exist_ok=True)
 
@@ -58,14 +53,13 @@ def _save_csv(rows):
     print(f"\nРезультат сохранен в файл: {csv_path}")
 
 
-def run_benchmark(file_path, top_n, lang):
-    """Запустить все методы и сравнить время выполнения."""
+def run_benchmark(file_path, top_n, lang, use_morphology=False):
     stopwords = get_stopwords(lang)
 
     methods = [
-        ("regex", lambda: count_words_regex(file_path, stopwords)),
-        ("nltk", lambda: count_words_nltk(file_path, stopwords)),
-        ("spacy", lambda: count_words_spacy(file_path, stopwords, lang)),
+        ("regex", lambda: count_words_regex(file_path, stopwords, use_morphology)),
+        ("nltk", lambda: count_words_nltk(file_path, stopwords, use_morphology)),
+        ("spacy", lambda: count_words_spacy(file_path, stopwords, lang, use_morphology)),
     ]
 
     rows = []
@@ -99,6 +93,8 @@ def run_benchmark(file_path, top_n, lang):
                 }
             )
 
+    status = "включен" if use_morphology else "выключен"
+    print(f"Морфологический анализ: {status}")
     _print_table(rows, top_n)
     _save_csv(rows)
     return rows

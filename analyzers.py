@@ -1,8 +1,7 @@
-"""Функции для подсчета частоты слов разными способами."""
-
 import re
 import unicodedata
 from collections import Counter
+from functools import lru_cache
 from pathlib import Path
 
 
@@ -30,8 +29,31 @@ LATIN_TO_CYRILLIC = str.maketrans(
 )
 
 
+def has_cyrillic(word):
+    return any("а" <= char <= "я" or char == "ё" for char in word)
+
+
+@lru_cache(maxsize=1)
+def _get_morph_analyzer():
+    # Анализатор создается небыстро, поэтому держим один экземпляр на весь запуск.
+    try:
+        import pymorphy3
+    except ImportError as error:
+        raise RuntimeError(
+            "Библиотека pymorphy3 не установлена. Выполните: pip install pymorphy3"
+        ) from error
+
+    return pymorphy3.MorphAnalyzer()
+
+
+def lemmatize_russian_word(word):
+    if not has_cyrillic(word):
+        return word
+
+    return _get_morph_analyzer().parse(word)[0].normal_form
+
+
 def normalize_text(text):
-    """Подготовить текст перед токенизацией."""
     text = text.lower()
     text = text.replace("ё", "е")
 
@@ -46,19 +68,15 @@ def normalize_text(text):
 
 
 def fix_mixed_cyrillic_word(word):
-    """Исправить слово вроде 'чтo', где последняя буква — латинская 'o'."""
     # Если в слове есть русская буква, считаем слово русским.
     # Тогда похожие латинские буквы заменяем на русские.
-    has_cyrillic = any("а" <= char <= "я" or char == "ё" for char in word)
-
-    if has_cyrillic:
+    if has_cyrillic(word):
         return word.translate(LATIN_TO_CYRILLIC)
 
     return word
 
 
 def _raise_read_error(error, file_path):
-    """Сделать ошибки чтения более понятными для пользователя."""
     if isinstance(error, FileNotFoundError):
         raise FileNotFoundError(f"Файл не найден: {file_path}") from None
 
@@ -71,8 +89,7 @@ def _raise_read_error(error, file_path):
     raise OSError(f"Ошибка чтения файла: {error}") from None
 
 
-def _add_words_to_counter(words, stopwords, counter):
-    """Добавить слова в Counter, пропуская стоп-слова."""
+def _add_words_to_counter(words, stopwords, counter, use_morphology=False):
     for word in words:
         word = fix_mixed_cyrillic_word(word)
 
@@ -80,12 +97,19 @@ def _add_words_to_counter(words, stopwords, counter):
         if len(word) < 2:
             continue
 
-        if word not in stopwords:
-            counter[word] += 1
+        if word in stopwords:
+            continue
+
+        if use_morphology:
+            word = lemmatize_russian_word(word)
+
+            if word in stopwords:
+                continue
+
+        counter[word] += 1
 
 
-def count_words_regex(file_path, stopwords):
-    """Подсчитать слова через регулярные выражения."""
+def count_words_regex(file_path, stopwords, use_morphology=False):
     counter = Counter()
     path = Path(file_path)
 
@@ -95,15 +119,14 @@ def count_words_regex(file_path, stopwords):
             for line in file:
                 line = normalize_text(line)
                 words = WORD_RE.findall(line)
-                _add_words_to_counter(words, stopwords, counter)
+                _add_words_to_counter(words, stopwords, counter, use_morphology)
     except (FileNotFoundError, UnicodeDecodeError, OSError) as error:
         _raise_read_error(error, file_path)
 
     return counter
 
 
-def count_words_nltk(file_path, stopwords):
-    """Подсчитать слова через библиотеку nltk."""
+def count_words_nltk(file_path, stopwords, use_morphology=False):
     try:
         import nltk
         from nltk.corpus import stopwords as nltk_stopwords
@@ -138,7 +161,7 @@ def count_words_nltk(file_path, stopwords):
                 for token in tokens:
                     words.extend(WORD_RE.findall(token))
 
-                _add_words_to_counter(words, stopwords, counter)
+                _add_words_to_counter(words, stopwords, counter, use_morphology)
     except LookupError as error:
         raise RuntimeError(
             "Ресурсы nltk не скачаны. Выполните:\n"
@@ -151,8 +174,7 @@ def count_words_nltk(file_path, stopwords):
     return counter
 
 
-def count_words_spacy(file_path, stopwords, lang):
-    """Подсчитать слова через библиотеку spaCy."""
+def count_words_spacy(file_path, stopwords, lang, use_morphology=False):
     try:
         import spacy
     except ImportError as error:
@@ -186,7 +208,7 @@ def count_words_spacy(file_path, stopwords, lang):
                     # WORD_RE оставляет только русские и английские слова.
                     words.extend(WORD_RE.findall(token.text))
 
-                _add_words_to_counter(words, stopwords, counter)
+                _add_words_to_counter(words, stopwords, counter, use_morphology)
     except (FileNotFoundError, UnicodeDecodeError, OSError) as error:
         _raise_read_error(error, file_path)
 

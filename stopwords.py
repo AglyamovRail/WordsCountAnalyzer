@@ -1,5 +1,3 @@
-"""Стоп-слова для русского, английского и французского языка."""
-
 from pathlib import Path
 
 
@@ -51,12 +49,10 @@ FRENCH_STOPWORDS = set(
 
 
 def _normalize_stopword(word):
-    """Привести пользовательское стоп-слово к общему виду."""
     return word.strip().lower().replace("ё", "е")
 
 
 def _load_custom_stopwords(lang):
-    """Загрузить пользовательские стоп-слова из data/custom_stopwords_*.txt."""
     file_path = CUSTOM_STOPWORDS_FILES[lang]
 
     if not file_path.exists():
@@ -76,7 +72,6 @@ def _load_custom_stopwords(lang):
 
 
 def add_custom_stopwords(lang, words):
-    """Добавить пользовательские стоп-слова для русского или английского языка."""
     if lang not in CUSTOM_STOPWORDS_FILES:
         raise ValueError("Пользовательские стоп-слова можно добавить только для ru или en.")
 
@@ -107,7 +102,6 @@ def add_custom_stopwords(lang, words):
 
 
 def get_stopwords(lang):
-    """Вернуть стоп-слова для выбранного языка."""
     if lang == "ru":
         return RUSSIAN_STOPWORDS | FRENCH_STOPWORDS | _load_custom_stopwords("ru")
 
