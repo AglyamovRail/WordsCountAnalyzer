@@ -1,4 +1,5 @@
 import argparse
+import csv
 import sys
 from pathlib import Path
 
@@ -22,6 +23,21 @@ LANGUAGES = {
 }
 
 
+def _save_analysis_csv(counter, method):
+    results_dir = PROJECT_DIR / "results"
+    results_dir.mkdir(exist_ok=True)
+
+    csv_path = results_dir / f"analysis_{method}.csv"
+    with csv_path.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["rank", "word", "count"])
+
+        for rank, (word, count) in enumerate(counter.most_common(), start=1):
+            writer.writerow([rank, word, count])
+
+    print(f"\nРезультат сохранен в файл: {csv_path}")
+
+
 def print_top_words(counter, top_n):
     print(f"{'место':>5} | {'слово':<20} | {'количество':>10}")
     print("-" * 42)
@@ -43,6 +59,7 @@ def analyze_file(file_path, method, top_n, lang, use_morphology=False):
         raise ValueError("Неподдерживаемый метод. Используйте regex, nltk или spacy.")
 
     print_top_words(counter, top_n)
+    _save_analysis_csv(counter, method)
 
 
 def _print_menu(settings):
@@ -76,7 +93,7 @@ def _ask_positive_int(prompt, default_value):
     while True:
         value = input(prompt).strip()
 
-        if not value:
+        if not value or value == "0":
             return default_value
 
         try:
@@ -109,9 +126,11 @@ def _resolve_data_file(file_name):
 
 
 def _ask_file_path(current_path):
-    value = input(f"Название файла из папки data [{Path(current_path).name}]: ").strip()
+    value = input(
+        f"Введите название файла из папки data [{Path(current_path).name}], 0 - назад: "
+    ).strip()
 
-    if not value:
+    if not value or value == "0":
         return current_path
 
     return _resolve_data_file(value)
@@ -121,9 +140,10 @@ def _ask_language(current_lang):
     print("\n1. ru")
     print("2. en")
     print("3. both")
-    choice = _ask_choice(f"Выберите язык [{current_lang}]: ", {"", *LANGUAGES})
+    print("0. Назад")
+    choice = _ask_choice(f"Выберите язык [{current_lang}]: ", {"", "0", *LANGUAGES})
 
-    if not choice:
+    if not choice or choice == "0":
         return current_lang
 
     return LANGUAGES[choice]
@@ -133,13 +153,25 @@ def _ask_method():
     print("\n1. regex")
     print("2. nltk")
     print("3. spacy")
-    choice = _ask_choice("Выберите способ: ", set(METHODS))
+    print("0. Назад")
+    choice = _ask_choice("Выберите способ: ", {"0", *METHODS})
+
+    if choice == "0":
+        return None
+
     return METHODS[choice]
 
 
 def _add_stopwords_interactive(lang):
     title = "русские" if lang == "ru" else "английские"
-    value = input(f"Введите {title} стоп-слова через пробел или запятую: ").strip()
+    value = input(
+        f"Введите {title} стоп-слова через пробел или запятую, 0 - назад: "
+    ).strip()
+
+    if not value or value == "0":
+        print("Добавление стоп-слов отменено.")
+        return
+
     words = value.replace(",", " ").split()
     added_words = add_custom_stopwords(lang, words)
 
@@ -171,6 +203,9 @@ def run_interactive_menu():
                 )
             elif choice == "2":
                 method = _ask_method()
+                if method is None:
+                    continue
+
                 analyze_file(
                     settings["file_path"],
                     method,
@@ -188,7 +223,7 @@ def run_interactive_menu():
                 settings["lang"] = _ask_language(settings["lang"])
             elif choice == "7":
                 settings["top_n"] = _ask_positive_int(
-                    f"Сколько слов выводить [{settings['top_n']}]: ",
+                    f"Сколько слов выводить [{settings['top_n']}], 0 - назад: ",
                     settings["top_n"],
                 )
             elif choice == "8":
