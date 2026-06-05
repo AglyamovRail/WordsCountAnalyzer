@@ -99,6 +99,19 @@ def _ask_choice(prompt, allowed_values):
         print("Такого пункта нет. Попробуйте еще раз.")
 
 
+def _ask_yes_no(prompt):
+    while True:
+        value = input(prompt).strip().lower()
+
+        if value in {"", "y", "yes", "д", "да"}:
+            return True
+
+        if value in {"n", "no", "н", "нет", "0"}:
+            return False
+
+        print("Введите да или нет.")
+
+
 def _ask_positive_int(prompt, default_value):
     while True:
         value = input(prompt).strip()
@@ -207,12 +220,17 @@ def run_interactive_menu():
 
         try:
             if choice == "1":
+                include_spacy_morph = _ask_yes_no(
+                    "Добавить spaCy-морфологию в сравнение? [да/нет]: "
+                )
+
                 run_benchmark(
                     settings["file_path"],
                     settings["top_n"],
                     settings["lang"],
                     settings["use_morphology"],
                     settings["text_lang"],
+                    include_spacy_morph,
                 )
             elif choice == "2":
                 method = _ask_method()

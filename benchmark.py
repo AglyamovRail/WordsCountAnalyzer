@@ -58,7 +58,14 @@ def _save_csv(rows):
     print(f"\nРезультат сохранен в файл: {csv_path}")
 
 
-def run_benchmark(file_path, top_n, lang, use_morphology=False, text_lang="both"):
+def run_benchmark(
+    file_path,
+    top_n,
+    lang,
+    use_morphology=False,
+    text_lang="both",
+    include_spacy_morph=True,
+):
     stopwords = get_stopwords(lang)
 
     methods = [
@@ -67,7 +74,7 @@ def run_benchmark(file_path, top_n, lang, use_morphology=False, text_lang="both"
         ("spacy", lambda: count_words_spacy(file_path, stopwords, lang, use_morphology, text_lang)),
     ]
 
-    if text_lang != "en":
+    if include_spacy_morph and text_lang != "en":
         methods.append(("spacy_morph", lambda: count_words_spacy_morph(file_path, stopwords, text_lang)))
 
     rows = []
